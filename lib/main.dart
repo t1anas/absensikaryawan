@@ -23,7 +23,9 @@ class AplikasiAbsensi extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       theme: ThemeData(
         useMaterial3: true,
-        colorSchemeSeed: Colors.indigo,
+        colorScheme: ColorScheme.fromSeed(
+          seedColor: const Color(0xFF0F766E),
+        ).copyWith(primary: const Color(0xFF0F766E)),
       ),
       home: const GerbangAuth(),
     );

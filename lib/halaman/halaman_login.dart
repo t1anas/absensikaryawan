@@ -65,42 +65,108 @@ class _HalamanLoginState extends State<HalamanLogin> {
     }
   }
 
+  OutlineInputBorder _garis(Color warna, [double lebar = 1]) {
+    return OutlineInputBorder(
+      borderRadius: BorderRadius.circular(12),
+      borderSide: BorderSide(color: warna, width: lebar),
+    );
+  }
+
+  InputDecoration _dekorasi(String petunjuk, {Widget? akhiran}) {
+    final warna = Theme.of(context).colorScheme.primary;
+    return InputDecoration(
+      hintText: petunjuk,
+      suffixIcon: akhiran,
+      filled: true,
+      fillColor: Colors.white,
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+      border: _garis(const Color(0xFFCBD5E1)),
+      enabledBorder: _garis(const Color(0xFFCBD5E1)),
+      focusedBorder: _garis(warna, 1.5),
+    );
+  }
+
+  Widget _label(String teks) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 6),
+      child: Text(
+        teks,
+        style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final warna = Theme.of(context).colorScheme.primary;
+
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
+      backgroundColor: const Color(0xFFF1F5F9),
+      body: SingleChildScrollView(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              color: warna,
+              padding: const EdgeInsets.fromLTRB(24, 0, 24, 28),
+              child: SafeArea(
+                bottom: false,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const SizedBox(height: 36),
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.2),
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      child: const Icon(
+                        Icons.qr_code_2,
+                        color: Colors.white,
+                        size: 28,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'Absensi QR',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontSize: 28,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    const Text(
+                      'Catat kehadiran harian dengan memindai QR Code, '
+                          'dan ajukan izin langsung dari ponsel.',
+                      style: TextStyle(color: Colors.white70, height: 1.4),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.all(24),
               child: Form(
                 key: _kunciForm,
                 child: Column(
-                  mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Icon(
-                      Icons.qr_code_scanner,
-                      size: 72,
-                      color: Theme.of(context).colorScheme.primary,
+                    const Text(
+                      'Masuk ke akun Anda',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.w800,
+                      ),
                     ),
-                    const SizedBox(height: 12),
-                    Text(
-                      'Absensi Karyawan',
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.headlineSmall,
-                    ),
-                    const SizedBox(height: 32),
+                    const SizedBox(height: 20),
+                    _label('Email'),
                     TextFormField(
                       controller: _kontrolEmail,
                       keyboardType: TextInputType.emailAddress,
                       textInputAction: TextInputAction.next,
-                      decoration: const InputDecoration(
-                        labelText: 'Email',
-                        prefixIcon: Icon(Icons.email_outlined),
-                        border: OutlineInputBorder(),
-                      ),
+                      decoration: _dekorasi('nama@perusahaan.com'),
                       validator: (nilai) {
                         if (nilai == null || nilai.trim().isEmpty) {
                           return 'Email wajib diisi';
@@ -109,19 +175,18 @@ class _HalamanLoginState extends State<HalamanLogin> {
                       },
                     ),
                     const SizedBox(height: 16),
+                    _label('Kata sandi'),
                     TextFormField(
                       controller: _kontrolPassword,
                       obscureText: _sembunyikanPassword,
                       onFieldSubmitted: (_) => _masuk(),
-                      decoration: InputDecoration(
-                        labelText: 'Password',
-                        prefixIcon: const Icon(Icons.lock_outline),
-                        border: const OutlineInputBorder(),
-                        suffixIcon: IconButton(
+                      decoration: _dekorasi(
+                        'Masukkan kata sandi',
+                        akhiran: IconButton(
                           icon: Icon(
                             _sembunyikanPassword
-                                ? Icons.visibility_off
-                                : Icons.visibility,
+                                ? Icons.visibility_off_outlined
+                                : Icons.visibility_outlined,
                           ),
                           onPressed: () => setState(
                                 () => _sembunyikanPassword = !_sembunyikanPassword,
@@ -147,19 +212,42 @@ class _HalamanLoginState extends State<HalamanLogin> {
                     const SizedBox(height: 24),
                     FilledButton(
                       onPressed: _sedangMemuat ? null : _masuk,
+                      style: FilledButton.styleFrom(
+                        minimumSize: const Size.fromHeight(48),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
                       child: _sedangMemuat
                           ? const SizedBox(
                         height: 20,
                         width: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
                       )
-                          : const Text('Masuk'),
+                          : const Text(
+                        'Masuk',
+                        style: TextStyle(fontWeight: FontWeight.w700),
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    const Text(
+                      'Akun dibuat dan dikelola oleh admin perusahaan. '
+                          'Tampilan setelah masuk menyesuaikan peran Anda.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: Color(0xFF64748B),
+                        height: 1.4,
+                      ),
                     ),
                   ],
                 ),
               ),
             ),
-          ),
+          ],
         ),
       ),
     );
