@@ -1,3 +1,4 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
 import '../layanan/layanan_absensi.dart';
@@ -5,8 +6,13 @@ import '../layanan/layanan_kategori.dart';
 import '../layanan/layanan_pengajuan.dart';
 import '../layanan/layanan_sesi.dart';
 import '../util/format.dart';
-
-const _latar = Color(0xFFF1F5F9);
+import 'karyawan/halaman_scan.dart';
+import 'karyawan/komponen.dart';
+import 'karyawan/ringkasan_beranda.dart';
+import 'karyawan/tab_gaji.dart';
+import 'karyawan/tab_pengajuan.dart';
+import 'karyawan/tab_profil.dart';
+import 'karyawan/tab_riwayat.dart';
 
 class BerandaKaryawan extends StatefulWidget {
   const BerandaKaryawan({super.key, required this.profil});
@@ -19,6 +25,18 @@ class BerandaKaryawan extends StatefulWidget {
 
 class _BerandaKaryawanState extends State<BerandaKaryawan> {
   int _tab = 0;
+  int _muatBeranda = 0;
+  int _muatRiwayat = 0;
+  int _muatGaji = 0;
+
+  void _pilihTab(int i) {
+    setState(() {
+      _tab = i;
+      if (i == 0) _muatBeranda++;
+      if (i == 2) _muatRiwayat++;
+      if (i == 3) _muatGaji++;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,18 +44,22 @@ class _BerandaKaryawanState extends State<BerandaKaryawan> {
       _TabBeranda(
         profil: widget.profil,
         bukaPengajuan: () => setState(() => _tab = 1),
+        bukaProfil: () => _pilihTab(4),
+        muatUlang: _muatBeranda,
+        setelahScan: () => setState(() => _muatBeranda++),
       ),
-      const _TabSegera(judul: 'Pengajuan'),
-      const _TabSegera(judul: 'Riwayat Kehadiran'),
-      const _TabSegera(judul: 'Estimasi Gaji'),
+      TabPengajuan(setelahKirim: () => _pilihTab(2)),
+      TabRiwayat(muatUlang: _muatRiwayat),
+      TabGaji(profil: widget.profil, muatUlang: _muatGaji),
+      TabProfil(profil: widget.profil),
     ];
 
     return Scaffold(
-      backgroundColor: _latar,
+      backgroundColor: latarHalaman,
       body: IndexedStack(index: _tab, children: halaman),
       bottomNavigationBar: NavigationBar(
         selectedIndex: _tab,
-        onDestinationSelected: (i) => setState(() => _tab = i),
+        onDestinationSelected: _pilihTab,
         destinations: const [
           NavigationDestination(
             icon: Icon(Icons.home_outlined),
@@ -58,36 +80,31 @@ class _BerandaKaryawanState extends State<BerandaKaryawan> {
             selectedIcon: Icon(Icons.payments),
             label: 'Gaji',
           ),
+          NavigationDestination(
+            icon: Icon(Icons.person_outline),
+            selectedIcon: Icon(Icons.person),
+            label: 'Profil',
+          ),
         ],
       ),
     );
   }
 }
 
-class _TabSegera extends StatelessWidget {
-  const _TabSegera({required this.judul});
-
-  final String judul;
-
-  @override
-  Widget build(BuildContext context) {
-    return SafeArea(
-      child: Center(
-        child: Text(
-          '$judul\nFitur ini menyusul.',
-          textAlign: TextAlign.center,
-          style: const TextStyle(color: Color(0xFF64748B)),
-        ),
-      ),
-    );
-  }
-}
-
 class _TabBeranda extends StatelessWidget {
-  const _TabBeranda({required this.profil, required this.bukaPengajuan});
+  const _TabBeranda({
+    required this.profil,
+    required this.bukaPengajuan,
+    required this.bukaProfil,
+    required this.muatUlang,
+    required this.setelahScan,
+  });
 
   final Map<String, dynamic> profil;
   final VoidCallback bukaPengajuan;
+  final VoidCallback bukaProfil;
+  final int muatUlang;
+  final VoidCallback setelahScan;
 
   @override
   Widget build(BuildContext context) {
@@ -117,11 +134,9 @@ class _TabBeranda extends StatelessWidget {
                           ),
                         ),
                       ),
-                      IconButton(
-                        tooltip: 'Keluar',
-                        visualDensity: VisualDensity.compact,
-                        icon: const Icon(Icons.logout, color: Colors.white),
-                        onPressed: () => LayananSesi.keluar(),
+                      _AvatarAkun(
+                        profil: profil,
+                        bukaProfil: bukaProfil,
                       ),
                     ],
                   ),
@@ -148,9 +163,13 @@ class _TabBeranda extends StatelessWidget {
                   const SizedBox(height: 16),
                   _KartuStatus(
                     uid: uid,
+                    idKategori: '${profil['id_kategori']}',
                     sekarang: sekarang,
                     bukaPengajuan: bukaPengajuan,
+                    setelahScan: setelahScan,
                   ),
+                  const SizedBox(height: 12),
+                  RingkasanBeranda(uid: uid, muatUlang: muatUlang),
                   const SizedBox(height: 12),
                   _KartuPengajuan(uid: uid),
                 ],
@@ -163,20 +182,125 @@ class _TabBeranda extends StatelessWidget {
   }
 }
 
-class _KartuPutih extends StatelessWidget {
-  const _KartuPutih({required this.child});
+/// Avatar inisial di kanan atas. Diklik -> dropdown berisi nama, jabatan,
+/// Pengaturan akun, dan Logout.
+class _AvatarAkun extends StatelessWidget {
+  const _AvatarAkun({required this.profil, required this.bukaProfil});
 
-  final Widget child;
+  final Map<String, dynamic> profil;
+  final VoidCallback bukaProfil;
+
+  static const Color _mintMuda = Color(0xFFCFF5E7);
+  static const Color _tealGelap = Color(0xFF0F5E4D);
+
+  Future<void> _logout(BuildContext context) async {
+    final yakin = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Keluar dari akun?'),
+        content: const Text('Kamu perlu login lagi untuk memakai aplikasi.'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: const Text('Batal'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(ctx, true),
+            child: const Text('Keluar'),
+          ),
+        ],
+      ),
+    );
+    if (yakin == true) {
+      await FirebaseAuth.instance.signOut();
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      color: Colors.white,
-      surfaceTintColor: Colors.transparent,
-      elevation: 1,
-      margin: EdgeInsets.zero,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: Padding(padding: const EdgeInsets.all(16), child: child),
+    return StreamBuilder<Map<String, dynamic>?>(
+      stream: LayananKategori.satu('${profil['id_kategori']}'),
+      builder: (context, snap) {
+        final jabatan = '${snap.data?['nama'] ?? ''}';
+
+        return PopupMenuButton<String>(
+          tooltip: 'Akun',
+          offset: const Offset(0, 48),
+          color: Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(14),
+          ),
+          onSelected: (nilai) {
+            if (nilai == 'pengaturan') {
+              bukaProfil();
+            } else if (nilai == 'logout') {
+              _logout(context);
+            }
+          },
+          itemBuilder: (_) => [
+            PopupMenuItem<String>(
+              enabled: false,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${profil['nama']}',
+                    style: const TextStyle(
+                      color: Color(0xFF0F172A),
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                    ),
+                  ),
+                  if (jabatan.isNotEmpty)
+                    Text(
+                      jabatan,
+                      style: const TextStyle(
+                        color: Color(0xFF64748B),
+                        fontSize: 12,
+                      ),
+                    ),
+                ],
+              ),
+            ),
+            const PopupMenuDivider(),
+            const PopupMenuItem<String>(
+              value: 'pengaturan',
+              child: Row(
+                children: [
+                  Icon(Icons.manage_accounts_outlined, size: 20),
+                  SizedBox(width: 10),
+                  Text('Pengaturan akun'),
+                ],
+              ),
+            ),
+            const PopupMenuItem<String>(
+              value: 'logout',
+              child: Row(
+                children: [
+                  Icon(Icons.logout, size: 20, color: Color(0xFFDC2626)),
+                  SizedBox(width: 10),
+                  Text(
+                    'Logout',
+                    style: TextStyle(color: Color(0xFFDC2626)),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          child: CircleAvatar(
+            radius: 20,
+            backgroundColor: _mintMuda,
+            child: Text(
+              inisialNama('${profil['nama']}'),
+              style: const TextStyle(
+                color: _tealGelap,
+                fontWeight: FontWeight.w800,
+                fontSize: 14,
+              ),
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -184,17 +308,40 @@ class _KartuPutih extends StatelessWidget {
 class _KartuStatus extends StatelessWidget {
   const _KartuStatus({
     required this.uid,
+    required this.idKategori,
     required this.sekarang,
     required this.bukaPengajuan,
+    required this.setelahScan,
   });
 
   final String uid;
+  final String idKategori;
   final DateTime sekarang;
   final VoidCallback bukaPengajuan;
+  final VoidCallback setelahScan;
+
+  Future<void> _scan(BuildContext context, TahapAbsensi tahap) async {
+    final pesan = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => HalamanScan(
+          uid: uid,
+          idKategori: idKategori,
+          tahap: tahap,
+        ),
+      ),
+    );
+    if (pesan != null) setelahScan();
+    if (pesan != null && context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(pesan)),
+      );
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    return _KartuPutih(
+    return KartuPutih(
       child: StreamBuilder<StatusAbsensi>(
         stream: LayananAbsensi.hariIni(uid, sekarang),
         builder: (context, snap) {
@@ -203,9 +350,13 @@ class _KartuStatus extends StatelessWidget {
           final pulang = status?.pulang;
           final terlambat = status?.terlambat ?? false;
 
+          final tahap = LayananAbsensi.tahap(sekarang, status);
+          final bisaScan = tahap == TahapAbsensi.belumMasuk ||
+              tahap == TahapAbsensi.belumPulang;
+
           String? labelTombol;
           String? info;
-          switch (LayananAbsensi.tahap(sekarang, status)) {
+          switch (tahap) {
             case TahapAbsensi.bukanHariKerja:
               info = 'Hari ini bukan hari kerja.';
             case TahapAbsensi.belumMasuk:
@@ -265,17 +416,11 @@ class _KartuStatus extends StatelessWidget {
                   child: Text(
                     info,
                     textAlign: TextAlign.center,
-                    style: const TextStyle(color: Color(0xFF64748B)),
+                    style: const TextStyle(color: warnaRedup),
                   ),
                 ),
               FilledButton.icon(
-                onPressed: labelTombol == null
-                    ? null
-                    : () => ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Fitur scan menyusul.'),
-                  ),
-                ),
+                onPressed: bisaScan ? () => _scan(context, tahap) : null,
                 icon: const Icon(Icons.qr_code_scanner),
                 label: Text(labelTombol ?? 'Scan QR'),
                 style: FilledButton.styleFrom(
@@ -361,17 +506,9 @@ class _KartuPengajuan extends StatelessWidget {
 
   final String uid;
 
-  static const _namaJenis = {
-    'cuti': 'Cuti',
-    'izin': 'Izin',
-    'sakit': 'Sakit',
-    'dinas_luar': 'Dinas Luar',
-    'lembur': 'Lembur',
-  };
-
   @override
   Widget build(BuildContext context) {
-    return _KartuPutih(
+    return KartuPutih(
       child: StreamBuilder<Map<String, dynamic>?>(
         stream: LayananPengajuan.terakhir(uid),
         builder: (context, snap) {
@@ -386,7 +523,7 @@ class _KartuPengajuan extends StatelessWidget {
           } else if (p == null) {
             isi = const Text(
               'Belum ada pengajuan.',
-              style: TextStyle(color: Color(0xFF64748B)),
+              style: TextStyle(color: warnaRedup),
             );
           } else {
             final jenis = '${p['jenis']}';
@@ -404,7 +541,7 @@ class _KartuPengajuan extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        _namaJenis[jenis] ?? jenis,
+                        namaJenisPengajuan[jenis] ?? jenis,
                         style: const TextStyle(fontWeight: FontWeight.w700),
                       ),
                       const SizedBox(height: 2),
@@ -412,13 +549,13 @@ class _KartuPengajuan extends StatelessWidget {
                         keterangan,
                         style: const TextStyle(
                           fontSize: 12,
-                          color: Color(0xFF64748B),
+                          color: warnaRedup,
                         ),
                       ),
                     ],
                   ),
                 ),
-                _ChipStatus(status: '${p['status']}'),
+                ChipStatus(status: '${p['status']}'),
               ],
             );
           }
@@ -435,44 +572,6 @@ class _KartuPengajuan extends StatelessWidget {
             ],
           );
         },
-      ),
-    );
-  }
-}
-
-class _ChipStatus extends StatelessWidget {
-  const _ChipStatus({required this.status});
-
-  final String status;
-
-  @override
-  Widget build(BuildContext context) {
-    String label = 'Menunggu';
-    Color latar = const Color(0xFFFEF3C7);
-    Color teks = const Color(0xFF92400E);
-    if (status == 'disetujui') {
-      label = 'Disetujui';
-      latar = const Color(0xFFDCFCE7);
-      teks = const Color(0xFF166534);
-    } else if (status == 'ditolak') {
-      label = 'Ditolak';
-      latar = const Color(0xFFFEE2E2);
-      teks = const Color(0xFF991B1B);
-    }
-
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(
-        color: latar,
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Text(
-        label,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: teks,
-        ),
       ),
     );
   }
