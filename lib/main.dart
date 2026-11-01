@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'halaman/beranda_admin.dart';
 import 'halaman/beranda_karyawan.dart';
 import 'halaman/halaman_login.dart';
+import 'halaman/halaman_splash.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -27,7 +28,8 @@ class AplikasiAbsensi extends StatelessWidget {
           seedColor: const Color(0xFF0F766E),
         ).copyWith(primary: const Color(0xFF0F766E)),
       ),
-      home: const GerbangAuth(),
+      // Splash 5 detik dulu, baru masuk ke GerbangAuth (login / beranda).
+      home: const HalamanSplash(tujuan: GerbangAuth()),
     );
   }
 }
