@@ -1,10 +1,74 @@
+import 'dart:convert';
+import 'dart:typed_data';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/widgets.dart';
 
 import 'galat_layanan.dart';
 
 class LayananProfil {
   static FirebaseAuth get _auth => FirebaseAuth.instance;
+
+  // ---------------------------------------------------------------------------
+  // Foto profil (disimpan sebagai teks base64 di field `foto` dokumen pengguna)
+  // ---------------------------------------------------------------------------
+
+  /// Batas ukuran foto setelah dikecilkan (byte).
+  static const int _batasFoto = 300 * 1024;
+
+  static final Map<String, MemoryImage> _cacheFoto = {};
+
+  /// Mengubah field `foto` di [data] menjadi gambar; null kalau belum ada foto.
+  /// Hasil di-cache supaya avatar tidak berkedip saat daftar dibangun ulang.
+  static ImageProvider? fotoDari(Map<String, dynamic>? data) {
+    final teks = data?['foto'];
+    if (teks is! String || teks.isEmpty) return null;
+
+    final ada = _cacheFoto[teks];
+    if (ada != null) return ada;
+
+    try {
+      final gambar = MemoryImage(base64Decode(teks));
+      if (_cacheFoto.length > 60) _cacheFoto.clear();
+      _cacheFoto[teks] = gambar;
+      return gambar;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  static Future<void> ubahFoto(String uid, Uint8List bytes) async {
+    if (bytes.isEmpty) {
+      throw const GalatLayanan('Foto tidak terbaca. Coba pilih foto lain.');
+    }
+    if (bytes.length > _batasFoto) {
+      throw const GalatLayanan('Ukuran foto terlalu besar. Pilih foto lain.');
+    }
+    try {
+      await FirebaseFirestore.instance
+          .collection('pengguna')
+          .doc(uid)
+          .update({'foto': base64Encode(bytes)});
+    } on FirebaseException catch (e) {
+      throw GalatLayanan('Gagal menyimpan foto: ${e.message}');
+    }
+  }
+
+  static Future<void> hapusFoto(String uid) async {
+    try {
+      await FirebaseFirestore.instance
+          .collection('pengguna')
+          .doc(uid)
+          .update({'foto': FieldValue.delete()});
+    } on FirebaseException catch (e) {
+      throw GalatLayanan('Gagal menghapus foto: ${e.message}');
+    }
+  }
+
+  // ---------------------------------------------------------------------------
+  // Akun
+  // ---------------------------------------------------------------------------
 
   static String _terjemah(String kode) {
     switch (kode) {
