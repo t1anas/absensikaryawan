@@ -12,6 +12,7 @@ import 'admin/pengaturan_lembur.dart';
 import 'admin/profil_admin.dart';
 import 'admin/reservasi_qr.dart';
 import 'admin/tampilkan_qr.dart';
+import 'admin/tab_validasi.dart';
 
 class BerandaAdmin extends StatefulWidget {
   const BerandaAdmin({super.key, required this.profil});
@@ -49,7 +50,7 @@ class _BerandaAdminState extends State<BerandaAdmin> {
                 bukaValidasi: () => setState(() => _tab = 2),
               ),
               const KelolaKaryawan(),
-              const _TabSegera(judul: 'Validasi Pengajuan'),
+              const TabValidasi(),
               const _TabSegera(judul: 'Rekap Kehadiran'),
               const _TabSegera(judul: 'Estimasi Gaji'),
             ],

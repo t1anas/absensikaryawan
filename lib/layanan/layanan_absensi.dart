@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 import '../util/format.dart';
 import 'galat_layanan.dart';
+import 'layanan_pengajuan.dart';
 
 class StatusAbsensi {
   const StatusAbsensi({this.masuk, this.pulang, this.terlambat = false});
@@ -13,7 +14,13 @@ class StatusAbsensi {
   final bool terlambat;
 }
 
-enum TahapAbsensi { bukanHariKerja, belumMasuk, belumPulang, selesai }
+enum TahapAbsensi {
+  bukanHariKerja,
+  sedangCuti,
+  belumMasuk,
+  belumPulang,
+  selesai,
+}
 
 class LayananAbsensi {
   static CollectionReference<Map<String, dynamic>> get _koleksi =>
@@ -35,9 +42,18 @@ class LayananAbsensi {
   }
 
   /// Menentukan tahap absensi hari ini (aturan: hanya Senin–Jumat).
-  static TahapAbsensi tahap(DateTime sekarang, StatusAbsensi? status) {
+  /// [cuti] true = ada pengajuan cuti/izin/sakit/dinas disetujui hari ini.
+  /// Kalau sudah terlanjur absen masuk, alur normal tetap jalan supaya
+  /// absen pulang tidak tersangkut.
+  static TahapAbsensi tahap(
+      DateTime sekarang,
+      StatusAbsensi? status, {
+        bool cuti = false,
+      }) {
     if (sekarang.weekday > DateTime.friday) return TahapAbsensi.bukanHariKerja;
-    if (status?.masuk == null) return TahapAbsensi.belumMasuk;
+    if (status?.masuk == null) {
+      return cuti ? TahapAbsensi.sedangCuti : TahapAbsensi.belumMasuk;
+    }
     if (status?.pulang == null) return TahapAbsensi.belumPulang;
     return TahapAbsensi.selesai;
   }
@@ -156,9 +172,20 @@ class LayananAbsensi {
       final data = (await ref.get()).data();
       final jam = jamDariWaktu(sekarang);
 
+      if (tahap == TahapAbsensi.sedangCuti) {
+        throw const GalatLayanan(
+          'Anda sedang cuti/izin yang disetujui. Absen tidak diperlukan.',
+        );
+      }
+
       if (tahap == TahapAbsensi.belumMasuk) {
         if (data?['jam_masuk'] != null) {
           throw const GalatLayanan('Anda sudah absen masuk hari ini.');
+        }
+        if (await LayananPengajuan.sedangCuti(uid, kunciTanggal(sekarang))) {
+          throw const GalatLayanan(
+            'Anda sedang cuti/izin yang disetujui. Absen tidak diperlukan.',
+          );
         }
 
         final kategori = await FirebaseFirestore.instance

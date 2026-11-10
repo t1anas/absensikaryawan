@@ -24,12 +24,32 @@ class BerandaKaryawan extends StatefulWidget {
 }
 
 class _BerandaKaryawanState extends State<BerandaKaryawan> {
+  /// Tab yang terkunci sebelum absen: 2 = Riwayat, 3 = Gaji.
+  static const _tabTerkunci = {2, 3};
+
   int _tab = 0;
   int _muatBeranda = 0;
   int _muatRiwayat = 0;
   int _muatGaji = 0;
 
-  void _pilihTab(int i) {
+  late final DateTime _hari = DateTime.now();
+  late final String _uid = LayananSesi.uidSaya ?? '';
+  late final Stream<StatusAbsensi> _absen =
+  LayananAbsensi.hariIni(_uid, _hari);
+  late final Stream<bool> _cuti =
+  LayananPengajuan.sedangCutiStream(_uid, kunciTanggal(_hari));
+
+  bool _terbuka = true; // diperbarui di build()
+
+  void _pilihTab(int i, {bool paksa = false}) {
+    if (!paksa && !_terbuka && _tabTerkunci.contains(i)) {
+      ScaffoldMessenger.of(context)
+        ..hideCurrentSnackBar()
+        ..showSnackBar(const SnackBar(
+          content: Text('Silakan absen masuk terlebih dahulu.'),
+        ));
+      return;
+    }
     setState(() {
       _tab = i;
       if (i == 0) _muatBeranda++;
@@ -40,53 +60,76 @@ class _BerandaKaryawanState extends State<BerandaKaryawan> {
 
   @override
   Widget build(BuildContext context) {
-    final halaman = <Widget>[
-      _TabBeranda(
-        profil: widget.profil,
-        bukaPengajuan: () => setState(() => _tab = 1),
-        bukaProfil: () => _pilihTab(4),
-        muatUlang: _muatBeranda,
-        setelahScan: () => setState(() => _muatBeranda++),
-      ),
-      TabPengajuan(setelahKirim: () => _pilihTab(2)),
-      TabRiwayat(muatUlang: _muatRiwayat),
-      TabGaji(profil: widget.profil, muatUlang: _muatGaji),
-      TabProfil(profil: widget.profil),
-    ];
+    return StreamBuilder<StatusAbsensi>(
+      stream: _absen,
+      builder: (context, snapAbsen) {
+        return StreamBuilder<bool>(
+          stream: _cuti,
+          builder: (context, snapCuti) {
+            final cuti = snapCuti.data ?? false;
+            final sudahAbsen = snapAbsen.data?.masuk != null;
+            final hariKerja = _hari.weekday <= DateTime.friday;
+            final selesaiMemuat = snapAbsen.hasData && snapCuti.hasData;
 
-    return Scaffold(
-      backgroundColor: latarHalaman,
-      body: IndexedStack(index: _tab, children: halaman),
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _tab,
-        onDestinationSelected: _pilihTab,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(Icons.home),
-            label: 'Beranda',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.description_outlined),
-            selectedIcon: Icon(Icons.description),
-            label: 'Pengajuan',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.history),
-            label: 'Riwayat',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.payments_outlined),
-            selectedIcon: Icon(Icons.payments),
-            label: 'Gaji',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.person_outline),
-            selectedIcon: Icon(Icons.person),
-            label: 'Profil',
-          ),
-        ],
-      ),
+            // Terbuka jika: belum selesai memuat (jangan berkedip terkunci),
+            // bukan hari kerja, sudah absen, atau sedang cuti disetujui.
+            _terbuka = !selesaiMemuat || !hariKerja || sudahAbsen || cuti;
+
+            final halaman = <Widget>[
+              _TabBeranda(
+                profil: widget.profil,
+                bukaPengajuan: () => setState(() => _tab = 1),
+                bukaProfil: () => _pilihTab(4),
+                muatUlang: _muatBeranda,
+                setelahScan: () => setState(() => _muatBeranda++),
+                cuti: cuti,
+              ),
+              // Setelah kirim, tetap boleh melihat Riwayat.
+              TabPengajuan(setelahKirim: () => _pilihTab(2, paksa: true)),
+              TabRiwayat(muatUlang: _muatRiwayat),
+              TabGaji(profil: widget.profil, muatUlang: _muatGaji),
+              TabProfil(profil: widget.profil),
+            ];
+
+            return Scaffold(
+              backgroundColor: latarHalaman,
+              body: IndexedStack(index: _tab, children: halaman),
+              bottomNavigationBar: NavigationBar(
+                selectedIndex: _tab,
+                onDestinationSelected: _pilihTab,
+                destinations: [
+                  const NavigationDestination(
+                    icon: Icon(Icons.home_outlined),
+                    selectedIcon: Icon(Icons.home),
+                    label: 'Beranda',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.description_outlined),
+                    selectedIcon: Icon(Icons.description),
+                    label: 'Pengajuan',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(_terbuka ? Icons.history : Icons.lock_outline),
+                    label: 'Riwayat',
+                  ),
+                  NavigationDestination(
+                    icon: Icon(_terbuka
+                        ? Icons.payments_outlined
+                        : Icons.lock_outline),
+                    selectedIcon: const Icon(Icons.payments),
+                    label: 'Gaji',
+                  ),
+                  const NavigationDestination(
+                    icon: Icon(Icons.person_outline),
+                    selectedIcon: Icon(Icons.person),
+                    label: 'Profil',
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
     );
   }
 }
@@ -98,6 +141,7 @@ class _TabBeranda extends StatelessWidget {
     required this.bukaProfil,
     required this.muatUlang,
     required this.setelahScan,
+    required this.cuti,
   });
 
   final Map<String, dynamic> profil;
@@ -105,6 +149,7 @@ class _TabBeranda extends StatelessWidget {
   final VoidCallback bukaProfil;
   final int muatUlang;
   final VoidCallback setelahScan;
+  final bool cuti;
 
   @override
   Widget build(BuildContext context) {
@@ -167,6 +212,7 @@ class _TabBeranda extends StatelessWidget {
                     sekarang: sekarang,
                     bukaPengajuan: bukaPengajuan,
                     setelahScan: setelahScan,
+                    cuti: cuti,
                   ),
                   const SizedBox(height: 12),
                   RingkasanBeranda(uid: uid, muatUlang: muatUlang),
@@ -312,6 +358,7 @@ class _KartuStatus extends StatelessWidget {
     required this.sekarang,
     required this.bukaPengajuan,
     required this.setelahScan,
+    required this.cuti,
   });
 
   final String uid;
@@ -319,6 +366,7 @@ class _KartuStatus extends StatelessWidget {
   final DateTime sekarang;
   final VoidCallback bukaPengajuan;
   final VoidCallback setelahScan;
+  final bool cuti;
 
   Future<void> _scan(BuildContext context, TahapAbsensi tahap) async {
     final pesan = await Navigator.push<String>(
@@ -350,7 +398,7 @@ class _KartuStatus extends StatelessWidget {
           final pulang = status?.pulang;
           final terlambat = status?.terlambat ?? false;
 
-          final tahap = LayananAbsensi.tahap(sekarang, status);
+          final tahap = LayananAbsensi.tahap(sekarang, status, cuti: cuti);
           final bisaScan = tahap == TahapAbsensi.belumMasuk ||
               tahap == TahapAbsensi.belumPulang;
 
@@ -359,6 +407,9 @@ class _KartuStatus extends StatelessWidget {
           switch (tahap) {
             case TahapAbsensi.bukanHariKerja:
               info = 'Hari ini bukan hari kerja.';
+            case TahapAbsensi.sedangCuti:
+              info = 'Anda sedang cuti/izin yang disetujui.\n'
+                  'Absen tidak diperlukan hari ini.';
             case TahapAbsensi.belumMasuk:
               labelTombol = 'Scan QR Absen Masuk';
             case TahapAbsensi.belumPulang:

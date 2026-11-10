@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import '../util/format.dart';
 import 'dokumen.dart';
 import 'galat_layanan.dart';
+import 'layanan_sesi.dart';
 
 class LayananPengajuan {
   static const jenisTersedia = ['sakit', 'izin', 'cuti', 'dinas_luar', 'lembur'];
@@ -74,6 +75,62 @@ class LayananPengajuan {
   }
 
   /// Mengirim pengajuan baru berstatus "menunggu".
+  /// Semua pengajuan dari semua karyawan, terbaru di atas (untuk admin).
+  static Stream<List<Dokumen>> semuaUntukAdmin() {
+    return _koleksi.snapshots().map(_urut);
+  }
+
+  /// Admin menyetujui ([setuju] true) atau menolak sebuah pengajuan.
+  static Future<void> putuskan(String id, {required bool setuju}) async {
+    final uid = LayananSesi.uidSaya;
+    if (uid == null) {
+      throw const GalatLayanan('Sesi tidak ditemukan. Silakan masuk ulang.');
+    }
+    try {
+      await _koleksi.doc(id).update({
+        'status': setuju ? 'disetujui' : 'ditolak',
+        'diputuskan_oleh': uid,
+        'diputuskan_pada': FieldValue.serverTimestamp(),
+      }).timeout(const Duration(seconds: 15));
+    } on TimeoutException {
+      throw const GalatLayanan('Koneksi lambat. Periksa internet Anda.');
+    } on FirebaseException catch (e) {
+      throw GalatLayanan('Gagal menyimpan keputusan: ${e.message}');
+    }
+  }
+
+  static bool _menutupi(Map<String, dynamic> data, String tanggal) {
+    if (data['jenis'] == 'lembur') return false; // lembur bukan cuti
+    final mulai = '${data['tanggal_mulai']}';
+    final selesai = '${data['tanggal_selesai']}';
+    // yyyy-MM-dd aman dibandingkan sebagai string.
+    return mulai.compareTo(tanggal) <= 0 && selesai.compareTo(tanggal) >= 0;
+  }
+
+  /// Sekali cek: apakah [uid] punya pengajuan non-lembur yang DISETUJUI
+  /// dan menutupi [tanggal] (yyyy-MM-dd).
+  static Future<bool> sedangCuti(String uid, String tanggal) async {
+    final snap = await _koleksi
+        .where('id_pengguna', isEqualTo: uid)
+        .where('status', isEqualTo: 'disetujui')
+        .get();
+    return snap.docs.any(
+          (d) => _menutupi(Map<String, dynamic>.from(d.data() as Map), tanggal),
+    );
+  }
+
+  /// Versi stream: otomatis berubah saat admin menyetujui/mengubah keputusan.
+  static Stream<bool> sedangCutiStream(String uid, String tanggal) {
+    return _koleksi
+        .where('id_pengguna', isEqualTo: uid)
+        .where('status', isEqualTo: 'disetujui')
+        .snapshots()
+        .map((s) => s.docs.any(
+          (d) => _menutupi(
+          Map<String, dynamic>.from(d.data() as Map), tanggal),
+    ));
+  }
+
   /// Melempar [GalatLayanan] kalau input tidak valid atau penyimpanan gagal.
   static Future<void> kirim({
     required String uid,
