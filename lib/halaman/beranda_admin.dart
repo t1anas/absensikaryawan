@@ -10,6 +10,8 @@ import 'admin/kelola_karyawan.dart';
 import 'admin/kelola_kategori.dart';
 import 'admin/pengaturan_lembur.dart';
 import 'admin/profil_admin.dart';
+import 'admin/reservasi_qr.dart';
+import 'admin/tampilkan_qr.dart';
 
 class BerandaAdmin extends StatefulWidget {
   const BerandaAdmin({super.key, required this.profil});
@@ -193,18 +195,18 @@ class _TabBerandaState extends State<_TabBeranda> {
       _MenuItem(
         Icons.event_available_outlined,
         'Reservasi QR',
-        '',
-        _teksPudar,
-        const Color(0xFFEEF0F4),
-        null,
+        'Jadwalkan H-1',
+        _hijau,
+        _hijauMuda,
+        const ReservasiQr(),
       ),
       _MenuItem(
         Icons.qr_code_2,
         'Tampilkan QR',
-        '',
-        _teksPudar,
-        const Color(0xFFEEF0F4),
-        null,
+        'QR hari ini',
+        _biru,
+        _biruMuda,
+        const TampilkanQr(),
       ),
     ];
 
