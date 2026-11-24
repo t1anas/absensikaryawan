@@ -1,13 +1,18 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
+// ---------- 1. IMPORT: file dan paket yang dipakai ----------
+import 'package:cloud_firestore/cloud_firestore.dart'; // database Firestore
+import 'package:firebase_auth/firebase_auth.dart'; // login (dipakai untuk reset sandi)
+import 'package:flutter/material.dart'; // tampilan bawaan Flutter
 
-import '../../layanan/dokumen.dart';
-import '../../layanan/layanan_kategori.dart';
-import '../../layanan/layanan_pengguna.dart';
-import '../../layanan/layanan_sesi.dart';
-import '../../util/format.dart';
+import '../../layanan/dokumen.dart'; // bentuk data: id + isi dokumen
+import '../../layanan/layanan_kategori.dart'; // ambil daftar kategori pekerjaan
+import '../../layanan/layanan_pengguna.dart'; // fungsi data karyawan (setAktif)
+import '../../layanan/layanan_sesi.dart'; // tahu siapa yang sedang login
+import '../../util/format.dart'; // format angka, misalnya rupiah
 
+// ---------- 2. PINTU LAYAR ----------
+// Layar ini WAJIB dibuka dengan membawa dua hal:
+//   id   = kode dokumen karyawan di database
+//   data = isi data karyawan (nama, email, peran, dst.)
 class FormEditKaryawan extends StatefulWidget {
   const FormEditKaryawan({super.key, required this.id, required this.data});
 
@@ -18,7 +23,11 @@ class FormEditKaryawan extends StatefulWidget {
   State<FormEditKaryawan> createState() => _FormEditKaryawanState();
 }
 
+// ---------- 3. OTAK LAYAR ----------
 class _FormEditKaryawanState extends State<FormEditKaryawan> {
+  // ===== a. VARIABEL =====
+
+  // Warna-warna yang dipakai di layar ini (nama warna = fungsinya).
   static const _hijau = Color(0xFF0B5D52);
   static const _hijauMuda = Color(0xFFE3F4EE);
   static const _latar = Color(0xFFF4F6FB);
@@ -27,33 +36,53 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
   static const _teksPudar = Color(0xFF6B7280);
   static const _merah = Color(0xFFB91C1C);
 
+  // Kunci untuk mengecek isian form (dipakai di validate()).
   final _kunci = GlobalKey<FormState>();
+
+  // Isi kolom nama. Awalnya diisi nama karyawan yang sedang diedit.
   late final TextEditingController _nama =
   TextEditingController(text: '${widget.data['nama'] ?? ''}');
+
+  // Jabatan/divisi yang dipilih. Awalnya mengikuti data karyawan.
   late String? _idKategori = widget.data['id_kategori'] as String?;
+
+  // Peran yang dipilih: 'admin' atau 'karyawan'.
   late String _peran =
   '${widget.data['peran']}' == 'admin' ? 'admin' : 'karyawan';
+
+  // Status akun saat ini: true = aktif, false = nonaktif.
   late bool _aktif = widget.data['aktif'] == true;
 
+  // Penanda "sedang bekerja", dipakai untuk mengunci tombol dan memutar loading.
   bool _menyimpan = false;
   bool _mengubahStatus = false;
   bool _mengirimReset = false;
+
+  // Pesan kesalahan yang tampil di kotak merah (kosong = tidak ada error).
   String? _error;
 
+  // true kalau yang sedang diedit adalah akun admin yang sedang login.
+  // Dipakai untuk mengunci peran dan tombol nonaktifkan.
   bool get _diriSendiri => widget.id == LayananSesi.uidSaya;
+
+  // Email karyawan, dirapikan dari spasi.
   String get _email => '${widget.data['email'] ?? ''}'.trim();
 
+  // Dipanggil saat layar ditutup: bersihkan kolom nama dari memori.
   @override
   void dispose() {
     _nama.dispose();
     super.dispose();
   }
 
+  // Menampilkan pesan singkat di bagian bawah layar (snackbar).
   void _info(String pesan) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(pesan)));
   }
 
+  // Mengubah tanggal dari database menjadi tulisan, misalnya "5 Nov 2026".
+  // Dipakai untuk tulisan "Bergabung ...".
   String _tanggal(dynamic v) {
     if (v is! Timestamp) return '';
     const bulan = [
@@ -64,15 +93,21 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
     return '${t.day} ${bulan[t.month - 1]} ${t.year}';
   }
 
-  // ======================= Aksi =======================
+  // ===== b. AKSI (LOGIKA) =====
 
+  // TOMBOL "Simpan Perubahan".
+  // Urutannya: cek isian -> kunci tombol -> simpan ke database -> tutup layar.
   Future<void> _simpan() async {
+    // 1. Cek isian. Kalau ada yang salah (misal nama terlalu pendek), berhenti.
     if (!_kunci.currentState!.validate()) return;
+
+    // 2. Kunci tombol supaya tidak terklik dua kali, dan hapus error lama.
     setState(() {
       _menyimpan = true;
       _error = null;
     });
     try {
+      // 3. Ubah dokumen karyawan di Firestore. Hanya field yang disebut yang berubah.
       await FirebaseFirestore.instance
           .collection('pengguna')
           .doc(widget.id)
@@ -83,9 +118,11 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
         if (!_diriSendiri) 'peran': _peran,
       });
       if (!mounted) return;
+      // 4. Berhasil: tampilkan pesan, lalu kembali ke daftar.
       _info('Data ${_nama.text.trim()} berhasil diperbarui.');
       Navigator.pop(context);
     } on FirebaseException catch (e) {
+      // 5. Gagal: tampilkan pesan merah dan aktifkan tombol lagi.
       if (!mounted) return;
       setState(() {
         _error = 'Gagal menyimpan: ${e.message}';
@@ -94,6 +131,8 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
     }
   }
 
+  // DIALOG "YAKIN?". Dipakai ulang oleh reset sandi dan ubah status.
+  // Hasilnya true kalau admin menekan tombol setuju, false kalau Batal.
   Future<bool> _konfirmasi(String judul, String isi, String tombol) async {
     final ya = await showDialog<bool>(
       context: context,
@@ -115,9 +154,14 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
     return ya == true;
   }
 
+  // TOMBOL "Nonaktifkan Akun" / "Aktifkan Akun".
+  // Urutannya: tanya "yakin?" -> simpan status baru -> perbarui tampilan.
   Future<void> _ubahStatus() async {
+    // Status baru = kebalikan dari status sekarang.
     final target = !_aktif;
     final nama = _nama.text.trim().isEmpty ? 'Karyawan ini' : _nama.text.trim();
+
+    // Tanya admin dulu. Isi pertanyaan berbeda untuk aktifkan dan nonaktifkan.
     final ya = await _konfirmasi(
       target ? 'Aktifkan akun?' : 'Nonaktifkan akun?',
       target
@@ -125,22 +169,31 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
           : '$nama tidak bisa masuk ke aplikasi sampai akunnya diaktifkan kembali.',
       target ? 'Aktifkan' : 'Nonaktifkan',
     );
+    // Kalau admin menekan Batal, berhenti di sini.
     if (!ya) return;
 
+    // Kunci tombol selama proses penyimpanan.
     setState(() => _mengubahStatus = true);
     try {
+      // Simpan status baru ke database (fungsinya ada di layanan_pengguna.dart).
       await LayananPengguna.setAktif(widget.id, target);
       if (!mounted) return;
+      // Perbarui label Aktif/Nonaktif di layar.
       setState(() => _aktif = target);
       _info(target ? 'Akun diaktifkan.' : 'Akun dinonaktifkan.');
     } catch (_) {
       _info('Status akun gagal diubah. Coba lagi.');
     } finally {
+      // Apa pun hasilnya, buka kunci tombol lagi.
       if (mounted) setState(() => _mengubahStatus = false);
     }
   }
 
+  // TOMBOL "Reset Kata Sandi".
+  // Admin tidak mengetik password baru. Aplikasi mengirim TAUTAN ke email
+  // karyawan, dan karyawan sendiri yang membuat sandi barunya.
   Future<void> _resetSandi() async {
+    // Tanpa email, tidak ada tujuan pengiriman.
     if (_email.isEmpty) {
       _info('Email karyawan tidak ditemukan.');
       return;
@@ -154,6 +207,7 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
 
     setState(() => _mengirimReset = true);
     try {
+      // Perintah Firebase Authentication untuk mengirim email reset.
       await FirebaseAuth.instance.sendPasswordResetEmail(email: _email);
       _info('Tautan reset dikirim ke $_email.');
     } on FirebaseAuthException catch (e) {
@@ -163,8 +217,9 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
     }
   }
 
-  // ======================= Komponen =======================
+  // ===== c. KOMPONEN (POTONGAN TAMPILAN) =====
 
+  // Gaya kolom isian: latar biru muda, tanpa garis tepi, dengan ikon di kiri.
   InputDecoration _dekor(String hint, IconData ikon) {
     return InputDecoration(
       hintText: hint,
@@ -177,10 +232,12 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
         borderRadius: BorderRadius.circular(12),
         borderSide: BorderSide.none,
       ),
+      // Garis hijau saat kolom sedang dipakai.
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: _hijau, width: 1.5),
       ),
+      // Garis merah saat isian salah.
       errorBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(12),
         borderSide: const BorderSide(color: Color(0xFFDC2626)),
@@ -192,6 +249,7 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
     );
   }
 
+  // Tulisan kecil di atas kolom. Kalau wajib, ada tanda bintang merah (*).
   Widget _label(String teks, {bool wajib = true}) {
     return Padding(
       padding: const EdgeInsets.only(bottom: 6),
@@ -215,6 +273,8 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
     );
   }
 
+  // Kartu putih berjudul. Dipakai untuk mengelompokkan isi layar
+  // (Informasi, Keamanan, Penugasan, Peran).
   Widget _kartu(String judul, IconData ikon, List<Widget> isi) {
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
@@ -247,6 +307,8 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
     );
   }
 
+  // Label bulat "Aktif" / "Nonaktif" di pojok kanan atas.
+  // Warnanya mengikuti variabel _aktif.
   Widget _badgeStatus() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -257,6 +319,7 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
       child: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
+          // Titik kecil: hijau kalau aktif, abu-abu kalau nonaktif.
           Container(
             width: 7,
             height: 7,
@@ -279,6 +342,8 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
     );
   }
 
+  // Kartu ringkasan di paling atas: huruf avatar, nama, dan tanggal bergabung.
+  // Nama ikut berubah saat admin mengetik di kolom nama.
   Widget _ringkasan() {
     final nama = _nama.text.trim();
     final bergabung = _tanggal(widget.data['dibuat_pada']);
@@ -291,6 +356,7 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
       ),
       child: Column(
         children: [
+          // Lingkaran avatar berisi huruf pertama nama.
           CircleAvatar(
             radius: 40,
             backgroundColor: _hijauMuda,
@@ -313,6 +379,7 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
               color: _teks,
             ),
           ),
+          // Tulisan "Bergabung ..." hanya muncul kalau tanggalnya ada.
           if (bergabung.isNotEmpty) ...[
             const SizedBox(height: 2),
             Text(
@@ -325,6 +392,8 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
     );
   }
 
+  // Kotak hijau di bawah dropdown jabatan: jam kerja dan gaji dari kategori
+  // yang dipilih. Datanya (k) adalah isi dokumen kategori pekerjaan.
   Widget _infoKategori(Map<String, dynamic> k) {
     return Container(
       margin: const EdgeInsets.only(top: 10),
@@ -356,16 +425,22 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
     );
   }
 
+  // Satu pilihan peran (kotak "Karyawan" atau "Admin").
+  // Kalau yang diedit akun sendiri, kotaknya dipudarkan dan tidak bisa diketuk.
   Widget _pilihPeran(String nilai, String judul, IconData ikon) {
-    final dipilih = _peran == nilai;
+    final dipilih = _peran == nilai; // apakah kotak ini yang sedang terpilih?
     return Expanded(
       child: Opacity(
+        // Pudar (0.55) kalau akun sendiri, normal (1) kalau bukan.
         opacity: _diriSendiri ? 0.55 : 1,
         child: GestureDetector(
+          // onTap diisi null = tidak bisa diketuk. Kalau bukan akun sendiri,
+          // ketukan menyimpan pilihan baru ke _peran dan menggambar ulang layar.
           onTap: _diriSendiri ? null : () => setState(() => _peran = nilai),
           child: Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(
+              // Kotak terpilih: latar hijau muda dan garis hijau.
               color: dipilih ? _hijauMuda : _isian,
               borderRadius: BorderRadius.circular(12),
               border: Border.all(
@@ -387,6 +462,7 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
                     ),
                   ),
                 ),
+                // Bulatan radio: terisi kalau terpilih.
                 Icon(
                   dipilih
                       ? Icons.radio_button_checked
@@ -402,6 +478,17 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
     );
   }
 
+  // ===== d. BUILD: MERANGKAI SEMUA POTONGAN MENJADI SATU LAYAR =====
+  // Susunan dari atas ke bawah:
+  //   Header (tombol kembali, judul, label status)
+  //   -> Ringkasan (avatar dan nama)
+  //   -> Kartu Informasi (nama, email)
+  //   -> Kartu Keamanan (reset kata sandi)
+  //   -> Kartu Penugasan (jabatan)
+  //   -> Kartu Peran
+  //   -> Kotak error (kalau ada)
+  //   -> Tombol Simpan Perubahan
+  //   -> Tombol Nonaktifkan / Aktifkan Akun
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -414,6 +501,7 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
               padding: const EdgeInsets.fromLTRB(8, 8, 16, 8),
               child: Row(
                 children: [
+                  // Tombol kembali ke daftar karyawan.
                   IconButton(
                     onPressed: () => Navigator.pop(context),
                     icon: const Icon(Icons.arrow_back, color: _teks),
@@ -442,7 +530,7 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
               ),
             ),
 
-            // ---------- Isi ----------
+            // ---------- Isi (bisa di-scroll) ----------
             Expanded(
               child: SingleChildScrollView(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
@@ -451,11 +539,13 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
+                      // Ringkasan digambar ulang setiap isi kolom nama berubah.
                       ValueListenableBuilder<TextEditingValue>(
                         valueListenable: _nama,
                         builder: (context, _, __) => _ringkasan(),
                       ),
 
+                      // ----- Kartu 1: Informasi Pribadi & Akun -----
                       _kartu(
                         'Informasi Pribadi & Akun',
                         Icons.badge_outlined,
@@ -468,12 +558,15 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
                               'Nama lengkap karyawan',
                               Icons.person_outline,
                             ),
+                            // Aturan isian: nama minimal 2 karakter.
                             validator: (v) => (v == null || v.trim().length < 2)
                                 ? 'Nama minimal 2 karakter'
                                 : null,
                           ),
                           const SizedBox(height: 14),
                           _label('Email Perusahaan', wajib: false),
+                          // Email hanya dibaca (readOnly), tidak bisa diubah
+                          // karena dipakai untuk login.
                           TextFormField(
                             initialValue: _email,
                             readOnly: true,
@@ -498,6 +591,7 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
                         ],
                       ),
 
+                      // ----- Kartu 2: Keamanan (tombol reset kata sandi) -----
                       _kartu(
                         'Keamanan & Kredensial',
                         Icons.lock_outline,
@@ -515,7 +609,9 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
                           Align(
                             alignment: Alignment.centerLeft,
                             child: OutlinedButton.icon(
+                              // Dikunci (null) selama email reset sedang dikirim.
                               onPressed: _mengirimReset ? null : _resetSandi,
+                              // Ikon berubah jadi lingkaran putar saat mengirim.
                               icon: _mengirimReset
                                   ? const SizedBox(
                                 width: 16,
@@ -538,14 +634,19 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
                         ],
                       ),
 
+                      // ----- Kartu 3: Penugasan (dropdown jabatan) -----
                       _kartu(
                         'Penugasan',
                         Icons.work_outline,
                         [
                           _label('Jabatan / Divisi'),
+                          // StreamBuilder = terhubung langsung ke database,
+                          // jadi daftar jabatan ikut berubah kalau kategori berubah.
                           StreamBuilder<List<Dokumen>>(
                             stream: LayananKategori.semua(),
                             builder: (context, snap) {
+                              // Daftar jabatan yang boleh dipilih: yang aktif,
+                              // ditambah jabatan karyawan ini sekarang (walau nonaktif).
                               final dokumen = [
                                 for (final d in snap.data ?? const <Dokumen>[])
                                   if (d.data['aktif'] == true ||
@@ -555,6 +656,7 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
                                     (a, b) => '${a.data['nama']}'
                                     .compareTo('${b.data['nama']}'),
                               );
+                              // Jabatan yang sedang terpilih (untuk kotak hijau).
                               final terpilih = dokumen
                                   .where((d) => d.id == _idKategori)
                                   .toList();
@@ -578,11 +680,14 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
                                           child: Text('${d.data['nama']}'),
                                         ),
                                     ],
+                                    // Pilihan baru disimpan ke _idKategori.
                                     onChanged: (v) =>
                                         setState(() => _idKategori = v),
                                     validator: (v) =>
                                     v == null ? 'Pilih jabatan' : null,
                                   ),
+                                  // Kotak hijau jam kerja dan gaji,
+                                  // hanya muncul kalau ada jabatan terpilih.
                                   if (terpilih.isNotEmpty)
                                     _infoKategori(terpilih.first.data),
                                 ],
@@ -592,6 +697,7 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
                         ],
                       ),
 
+                      // ----- Kartu 4: Peran (Karyawan atau Admin) -----
                       _kartu(
                         'Peran Akses Sistem',
                         Icons.shield_outlined,
@@ -612,6 +718,8 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
                             ],
                           ),
                           const SizedBox(height: 10),
+                          // Penjelasan kecil di bawah pilihan peran.
+                          // Isinya berubah sesuai peran yang terpilih.
                           Text(
                             _diriSendiri
                                 ? 'Peran akunmu sendiri tidak bisa diubah.'
@@ -629,6 +737,7 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
                         ],
                       ),
 
+                      // ----- Kotak error merah (hanya muncul kalau _error terisi) -----
                       if (_error != null)
                         Container(
                           margin: const EdgeInsets.only(bottom: 14),
@@ -658,6 +767,8 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
                           ),
                         ),
 
+                      // ----- TOMBOL "Simpan Perubahan" -----
+                      // Memanggil fungsi _simpan. Dikunci saat sedang menyimpan.
                       SizedBox(
                         height: 52,
                         child: FilledButton.icon(
@@ -688,6 +799,10 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
                         ),
                       ),
                       const SizedBox(height: 10),
+
+                      // ----- TOMBOL "Nonaktifkan Akun" / "Aktifkan Akun" -----
+                      // Memanggil fungsi _ubahStatus. Warna dan tulisannya
+                      // berubah mengikuti status akun (_aktif).
                       SizedBox(
                         height: 52,
                         child: OutlinedButton.icon(
@@ -706,6 +821,7 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
                             ),
                           ),
                           // Admin tidak boleh menonaktifkan akunnya sendiri.
+                          // null = tombol mati (akun sendiri, atau sedang proses).
                           onPressed: (_diriSendiri || _mengubahStatus)
                               ? null
                               : _ubahStatus,
@@ -732,6 +848,7 @@ class _FormEditKaryawanState extends State<FormEditKaryawan> {
                           ),
                         ),
                       ),
+                      // Keterangan kecil, hanya muncul kalau akun sendiri.
                       if (_diriSendiri)
                         const Padding(
                           padding: EdgeInsets.only(top: 8),
