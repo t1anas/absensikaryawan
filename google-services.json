@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "766596549269",
+    "project_id": "absensikaryawan-f044d",
+    "storage_bucket": "absensikaryawan-f044d.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:766596549269:android:4cdcb0f17bde028ae4a99c",
+        "android_client_info": {
+          "package_name": "com.example.absensikaryawan"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDcValX_pXPY_Kfij-52vyeA2pUgNoORNU"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
