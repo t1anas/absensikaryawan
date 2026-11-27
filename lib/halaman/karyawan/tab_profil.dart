@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import '../../layanan/galat_layanan.dart';
 import '../../layanan/layanan_kategori.dart';
@@ -16,6 +17,9 @@ class TabProfil extends StatefulWidget {
 }
 
 class _TabProfilState extends State<TabProfil> {
+  final _picker = ImagePicker();
+  bool _mengunggah = false;
+
   String get _uid => LayananSesi.uidSaya ?? '';
 
   @override
@@ -27,6 +31,67 @@ class _TabProfilState extends State<TabProfil> {
 
   void _info(String pesan) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(pesan)));
+  }
+
+  Future<void> _pilihFoto() async {
+    if (_mengunggah) return;
+    final adaFoto = LayananProfil.fotoDari(widget.profil) != null;
+
+    final aksi = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.photo_camera_outlined),
+              title: const Text('Ambil foto'),
+              onTap: () => Navigator.pop(ctx, 'kamera'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Pilih dari galeri'),
+              onTap: () => Navigator.pop(ctx, 'galeri'),
+            ),
+            if (adaFoto)
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Color(0xFF991B1B)),
+                title: const Text(
+                  'Hapus foto',
+                  style: TextStyle(color: Color(0xFF991B1B)),
+                ),
+                onTap: () => Navigator.pop(ctx, 'hapus'),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (aksi == null || !mounted) return;
+
+    setState(() => _mengunggah = true);
+    try {
+      if (aksi == 'hapus') {
+        await LayananProfil.hapusFoto(_uid);
+        if (mounted) _info('Foto profil dihapus.');
+      } else {
+        final gambar = await _picker.pickImage(
+          source: aksi == 'kamera' ? ImageSource.camera : ImageSource.gallery,
+          maxWidth: 256,
+          maxHeight: 256,
+          imageQuality: 70,
+        );
+        if (gambar == null) return;
+        await LayananProfil.ubahFoto(_uid, await gambar.readAsBytes());
+        if (mounted) _info('Foto profil diperbarui.');
+      }
+    } on GalatLayanan catch (e) {
+      if (mounted) _info(e.pesan);
+    } catch (_) {
+      if (mounted) _info('Foto tidak bisa diproses. Coba lagi.');
+    } finally {
+      if (mounted) setState(() => _mengunggah = false);
+    }
   }
 
   Future<void> _ubahNama() async {
@@ -102,6 +167,59 @@ class _TabProfilState extends State<TabProfil> {
     if (ya == true) await LayananSesi.keluar();
   }
 
+  Widget _avatar(String nama, Color warna) {
+    final foto = LayananProfil.fotoDari(widget.profil);
+
+    return GestureDetector(
+      onTap: _pilihFoto,
+      child: Stack(
+        children: [
+          CircleAvatar(
+            radius: 38,
+            backgroundColor: warna,
+            backgroundImage: foto,
+            child: foto == null
+                ? Text(
+              inisialNama(nama),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 26,
+                fontWeight: FontWeight.w800,
+              ),
+            )
+                : null,
+          ),
+          Positioned(
+            right: 0,
+            bottom: 0,
+            child: Container(
+              padding: const EdgeInsets.all(6),
+              decoration: BoxDecoration(
+                color: warna,
+                shape: BoxShape.circle,
+                border: Border.all(color: Colors.white, width: 2),
+              ),
+              child: _mengunggah
+                  ? const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(
+                  strokeWidth: 2,
+                  color: Colors.white,
+                ),
+              )
+                  : const Icon(
+                Icons.photo_camera,
+                size: 14,
+                color: Colors.white,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final warna = Theme.of(context).colorScheme.primary;
@@ -119,18 +237,7 @@ class _TabProfilState extends State<TabProfil> {
                 KartuPutih(
                   child: Column(
                     children: [
-                      CircleAvatar(
-                        radius: 38,
-                        backgroundColor: warna,
-                        child: Text(
-                          inisialNama(nama),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 26,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ),
+                      _avatar(nama, warna),
                       const SizedBox(height: 12),
                       Text(
                         nama,
