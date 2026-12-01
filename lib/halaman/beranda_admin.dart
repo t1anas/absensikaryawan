@@ -1,3 +1,4 @@
+// lib/halaman/beranda_admin.dart
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
@@ -6,6 +7,7 @@ import '../layanan/layanan_kategori.dart';
 import '../layanan/layanan_pengajuan.dart';
 import '../layanan/layanan_pengguna.dart';
 import '../util/format.dart';
+import 'admin/halaman_gaji.dart'; // <-- BARU: tab Gaji
 import 'admin/kelola_karyawan.dart';
 import 'admin/kelola_kategori.dart';
 import 'admin/pengaturan_lembur.dart';
@@ -52,7 +54,7 @@ class _BerandaAdminState extends State<BerandaAdmin> {
               const KelolaKaryawan(),
               const TabValidasi(),
               const _TabSegera(judul: 'Rekap Kehadiran'),
-              const _TabSegera(judul: 'Estimasi Gaji'),
+              const KalkulasiGajiPage(), // <-- GANTI dari _TabSegera('Estimasi Gaji')
             ],
           ),
           bottomNavigationBar: NavigationBar(
@@ -152,7 +154,6 @@ class _TabBerandaState extends State<_TabBeranda> {
       .collection('absensi')
       .where('tanggal', isEqualTo: kunciTanggal(DateTime.now()))
       .snapshots();
-
 
   String _salam() {
     final jam = DateTime.now().hour;
@@ -846,8 +847,8 @@ class _TabBerandaState extends State<_TabBeranda> {
       Map<String, String> namaKategori,
       ) {
     final nama = '${pengguna['nama'] ?? '-'}';
-    final kategori =
-        namaKategori['${pengguna['id_kategori']}'] ?? '${pengguna['id_kategori'] ?? ''}';
+    final kategori = namaKategori['${pengguna['id_kategori']}'] ??
+        '${pengguna['id_kategori'] ?? ''}';
     final masuk = (catatan['jam_masuk'] as Timestamp).toDate();
     final pulang = (catatan['jam_pulang'] as Timestamp?)?.toDate();
     final terlambat = catatan['status_masuk'] == 'terlambat';
@@ -914,9 +915,7 @@ class _TabBerandaState extends State<_TabBeranda> {
               Container(
                 padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
                 decoration: BoxDecoration(
-                  color: terlambat
-                      ? const Color(0xFFFFF4E5)
-                      : _hijauMuda,
+                  color: terlambat ? const Color(0xFFFFF4E5) : _hijauMuda,
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
