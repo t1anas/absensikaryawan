@@ -12,6 +12,7 @@ import 'admin/kelola_karyawan.dart';
 import 'admin/kelola_kategori.dart';
 import 'admin/pengaturan_lembur.dart';
 import 'admin/profil_admin.dart';
+import 'admin/rekap_kehadiran.dart'; // <-- BARU: tab Rekap
 import 'admin/reservasi_qr.dart';
 import 'admin/tampilkan_qr.dart';
 import 'admin/tab_validasi.dart';
@@ -53,7 +54,7 @@ class _BerandaAdminState extends State<BerandaAdmin> {
               ),
               const KelolaKaryawan(),
               const TabValidasi(),
-              const _TabSegera(judul: 'Rekap Kehadiran'),
+              const HalamanRekapKehadiran(), // <-- GANTI dari _TabSegera('Rekap Kehadiran')
               const KalkulasiGajiPage(), // <-- GANTI dari _TabSegera('Estimasi Gaji')
             ],
           ),
@@ -102,24 +103,6 @@ class _BerandaAdminState extends State<BerandaAdmin> {
   }
 }
 
-class _TabSegera extends StatelessWidget {
-  const _TabSegera({required this.judul});
-
-  final String judul;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(judul)),
-      body: const Center(
-        child: Text(
-          'Fitur ini menyusul.',
-          style: TextStyle(color: Color(0xFF64748B)),
-        ),
-      ),
-    );
-  }
-}
 
 class _TabBeranda extends StatefulWidget {
   const _TabBeranda({

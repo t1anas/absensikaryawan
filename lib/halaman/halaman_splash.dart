@@ -49,8 +49,8 @@ class _HalamanSplashState extends State<HalamanSplash>
     Navigator.of(context).pushReplacement(
       PageRouteBuilder<void>(
         transitionDuration: const Duration(milliseconds: 600),
-        pageBuilder: (_, _, _) => widget.tujuan,
-        transitionsBuilder: (_, anim, _, child) =>
+        pageBuilder: (context, animation, secondaryAnimation) => widget.tujuan,
+        transitionsBuilder: (context, anim, secondaryAnimation, child) =>
             FadeTransition(opacity: anim, child: child),
       ),
     );
